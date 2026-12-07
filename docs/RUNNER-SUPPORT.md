@@ -46,7 +46,7 @@ The action does not authorize cleanup from workflow-overridable values such as `
 | Platform | What to preserve or expect |
 | --- | --- |
 | [`ubuntu-slim`](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#single-cpu-runners) | Unprivileged minimal container; no swap, mounts, or Docker-daemon cleanup; 15-minute job timeout. Missing inventory is expected. |
-| Windows | `max` can remove PowerShell 7, the default shell. Protect `powershell`, use `custom`, or explicitly choose a remaining shell. Base-image Edge is preserved and reports unsupported; its separately installed WebDriver can be removed. |
+| Windows | `max` can remove PowerShell 7, the default shell. Protect `powershell`, use `custom`, or explicitly choose a remaining shell. Base-image Edge is preserved and reports unsupported; its separately installed WebDriver can be removed. The inbox Windows PowerShell Pester module is preserved without changing ownership or permissions. |
 | macOS | Xcode cleanup preserves the Xcode selected by `xcode-select`. Homebrew checks the architecture-specific executable and preserves both prefixes and unknown workflow-installed packages. |
 | Linux | [`swapfile-size`](CONFIGURATION.md#swapfile-size) works only on privileged VMs. Container Linux, macOS, and Windows requests fail before cleanup without changing swap. |
 
