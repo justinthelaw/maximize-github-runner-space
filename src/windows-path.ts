@@ -41,9 +41,14 @@ export type WindowsPathIdentityComparator<Stats extends WindowsPathStatsLike> =
 const TRUSTED_WINDOWS_POWERSHELL =
   "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
 const WINDOWS_FILE_ATTRIBUTE_FAILURE_PREFIX = "maximize-space-probe-error:";
+const PROBE_PROGRESS_PREFIX = "maximize-space-probe-progress:";
+const PROBE_PROGRESS =
+  /^maximize-space-probe-progress:(ready|received|attribute-[0-9]{1,5}|serialize)$/;
 const WINDOWS_FILE_ATTRIBUTE_SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
+  `[Console]::Error.WriteLine("${PROBE_PROGRESS_PREFIX}ready")`,
   "while ($null -ne ($encoded = [Console]::In.ReadLine())) {",
+  `  [Console]::Error.WriteLine("${PROBE_PROGRESS_PREFIX}received")`,
   "  $stage = 'decode-input'",
   "  try {",
   "    $json = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($encoded))",
@@ -53,10 +58,14 @@ const WINDOWS_FILE_ATTRIBUTE_SCRIPT = [
   // a one-path input as an array.
   "    $paths = @(($json | ConvertFrom-Json))",
   "    $stage = 'read-attributes'",
+  "    $index = 0",
   "    $attributes = @(foreach ($path in $paths) {",
+  `      [Console]::Error.WriteLine("${PROBE_PROGRESS_PREFIX}attribute-" + $index)`,
+  "      $index++",
   "      [int64][System.IO.File]::GetAttributes([string]$path)",
   "    })",
   "    $stage = 'serialize-output'",
+  `    [Console]::Error.WriteLine("${PROBE_PROGRESS_PREFIX}serialize")`,
   "    [Console]::Out.WriteLine((ConvertTo-Json -Compress -InputObject @($attributes)))",
   "  } catch {",
   `    [Console]::Out.WriteLine("${WINDOWS_FILE_ATTRIBUTE_FAILURE_PREFIX}" + $stage)`,
@@ -102,6 +111,9 @@ export async function withWindowsFileAttributeSession<T>(
   let failure: CommandResult | undefined;
   let stdout = "";
   let stderrLength = 0;
+  let stderr = "";
+  let hasStarted = false;
+  let progress = "";
 
   const fail = (
     exitCode: number,
@@ -111,7 +123,7 @@ export async function withWindowsFileAttributeSession<T>(
     failure = {
       exitCode,
       stdout: "",
-      stderr: "",
+      stderr: exitCode === 124 ? progress : "",
       ...(truncated === "stdout" ? { stdoutTruncated: true } : {}),
       ...(truncated === "stderr" ? { stderrTruncated: true } : {}),
     };
@@ -128,7 +140,19 @@ export async function withWindowsFileAttributeSession<T>(
   child.stdin.on("error", () => fail(1));
   child.stderr.on("data", (chunk: Buffer) => {
     stderrLength += chunk.length;
-    if (stderrLength > MAX_PROBE_OUTPUT) fail(1, "stderr");
+    if (stderrLength > MAX_PROBE_OUTPUT) {
+      fail(1, "stderr");
+      return;
+    }
+    stderr += chunk.toString("ascii");
+    const lines = stderr.split("\n");
+    stderr = lines.pop() ?? "";
+    for (const line of lines) {
+      const marker = PROBE_PROGRESS.exec(line.trimEnd())?.[1];
+      if (marker === undefined) continue;
+      hasStarted = true;
+      progress = marker;
+    }
   });
   child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
     if (failure !== undefined) return;
@@ -155,6 +179,7 @@ export async function withWindowsFileAttributeSession<T>(
       if (failure !== undefined) return failure;
       return await new Promise<CommandResult>((resolve) => {
         stdout = "";
+        progress = hasStarted ? "awaiting-request" : "starting";
         const deadline = setTimeout(() => fail(124), PROBE_TIMEOUT_MS);
         pending = (response) => {
           clearTimeout(deadline);
@@ -211,6 +236,12 @@ export async function readWindowsFileAttributes(
     ...(result.stdoutTruncated === true ? ["stdout truncated"] : []),
     ...(result.stderrTruncated === true ? ["stderr truncated"] : []),
     ...(failureStage === undefined ? [] : [`probe stage ${failureStage}`]),
+    ...(result.exitCode === 124 &&
+    /^(starting|awaiting-request|ready|received|attribute-[0-9]{1,5}|serialize)$/.test(
+      result.stderr,
+    )
+      ? [`last progress ${result.stderr}`]
+      : []),
   ];
   if (incompleteReasons.length > 0) {
     throw new Error(

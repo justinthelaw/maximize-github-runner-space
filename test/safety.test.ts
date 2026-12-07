@@ -1750,6 +1750,28 @@ test(
   },
 );
 
+test(
+  "native Windows PowerShell probe can read the runner .NET path and its ancestors",
+  {
+    skip:
+      process.platform !== "win32" ||
+      process.env.RUNNER_ENVIRONMENT !== "github-hosted",
+  },
+  async () => {
+    const target = "C:\\Program Files\\dotnet";
+    await withWindowsFileAttributeSession(async () => {
+      const ancestors = await readWindowsFileAttributes([
+        "C:\\",
+        dirname(target),
+      ]);
+      assert.equal(ancestors.length, 2);
+      assert.ok(ancestors.every((attributes) => (attributes & 0x10) !== 0));
+      const [sdk] = await readWindowsFileAttributes([target]);
+      assert.ok(((sdk ?? 0) & 0x10) !== 0);
+    });
+  },
+);
+
 test("a target containing a protected workspace is rejected", () => {
   const context = contextFor("linux");
   assert.throws(
