@@ -43,30 +43,30 @@ const TRUSTED_WINDOWS_POWERSHELL =
 const WINDOWS_FILE_ATTRIBUTE_FAILURE_PREFIX = "maximize-space-probe-error:";
 const PROBE_PROGRESS_PREFIX = "maximize-space-probe-progress:";
 const PROBE_PROGRESS =
-  /^maximize-space-probe-progress:(ready|received|attribute-[0-9]{1,5}|serialize)$/;
+  /^maximize-space-probe-progress:(ready|received|decode-[0-9]{1,5}|attribute-[0-9]{1,5}|serialize)$/;
 const WINDOWS_FILE_ATTRIBUTE_SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
+  "$PSModuleAutoLoadingPreference = 'None'",
   `[Console]::Error.WriteLine("${PROBE_PROGRESS_PREFIX}ready")`,
   "while ($null -ne ($encoded = [Console]::In.ReadLine())) {",
   `  [Console]::Error.WriteLine("${PROBE_PROGRESS_PREFIX}received")`,
   "  $stage = 'decode-input'",
   "  try {",
-  "    $json = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($encoded))",
-  "    $stage = 'parse-input'",
-  // Windows PowerShell 5.1 emits a JSON array as one pipeline object. The
-  // inner grouping forces enumeration; the outer array expression preserves
-  // a one-path input as an array.
-  "    $paths = @(($json | ConvertFrom-Json))",
-  "    $stage = 'read-attributes'",
+  // Base64 cannot contain commas. This avoids importing PowerShell modules
+  // to decode/encode JSON on a cold runner.
   "    $index = 0",
-  "    $attributes = @(foreach ($path in $paths) {",
+  "    $attributes = @(foreach ($part in $encoded.Split([char]',')) {",
+  "      $stage = 'decode-input'",
+  `      [Console]::Error.WriteLine("${PROBE_PROGRESS_PREFIX}decode-" + $index)`,
+  "      $path = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($part))",
+  "      $stage = 'read-attributes'",
   `      [Console]::Error.WriteLine("${PROBE_PROGRESS_PREFIX}attribute-" + $index)`,
   "      $index++",
   "      [int64][System.IO.File]::GetAttributes([string]$path)",
   "    })",
   "    $stage = 'serialize-output'",
   `    [Console]::Error.WriteLine("${PROBE_PROGRESS_PREFIX}serialize")`,
-  "    [Console]::Out.WriteLine((ConvertTo-Json -Compress -InputObject @($attributes)))",
+  "    [Console]::Out.WriteLine('[' + ($attributes -join ',') + ']')",
   "  } catch {",
   `    [Console]::Out.WriteLine("${WINDOWS_FILE_ATTRIBUTE_FAILURE_PREFIX}" + $stage)`,
   "  }",
@@ -213,7 +213,9 @@ export async function readWindowsFileAttributes(
 ): Promise<readonly number[]> {
   if (paths.length === 0) return [];
 
-  const input = Buffer.from(JSON.stringify(paths), "utf8").toString("base64");
+  const input = paths
+    .map((path) => Buffer.from(path, "utf8").toString("base64"))
+    .join(",");
   const scoped =
     execute === undefined ? attributeSession.getStore() : undefined;
   const result =
@@ -229,7 +231,7 @@ export async function readWindowsFileAttributes(
         )
       : await scoped(input);
   const failureStage = new RegExp(
-    `^${WINDOWS_FILE_ATTRIBUTE_FAILURE_PREFIX}(decode-input|parse-input|read-attributes|serialize-output)$`,
+    `^${WINDOWS_FILE_ATTRIBUTE_FAILURE_PREFIX}(decode-input|read-attributes|serialize-output)$`,
   ).exec(result.stdout.trimEnd())?.[1];
   const incompleteReasons = [
     ...(result.exitCode === 0 ? [] : [`exit code ${result.exitCode}`]),
@@ -237,7 +239,7 @@ export async function readWindowsFileAttributes(
     ...(result.stderrTruncated === true ? ["stderr truncated"] : []),
     ...(failureStage === undefined ? [] : [`probe stage ${failureStage}`]),
     ...(result.exitCode === 124 &&
-    /^(starting|awaiting-request|ready|received|attribute-[0-9]{1,5}|serialize)$/.test(
+    /^(starting|awaiting-request|ready|received|decode-[0-9]{1,5}|attribute-[0-9]{1,5}|serialize)$/.test(
       result.stderr,
     )
       ? [`last progress ${result.stderr}`]

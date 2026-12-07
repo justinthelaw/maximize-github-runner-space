@@ -1558,7 +1558,7 @@ test("Windows file attributes use a fixed executable and carry hostile paths onl
   assert.ok(reader, "Windows attribute reader is missing");
   const paths = [
     "C:\\Program Files\\ordinary",
-    "C:\\hostile\\résumé-$()'; Write-Output pwned; #",
+    "C:\\hostile\\résumé,-$()'; Write-Output pwned; #",
   ];
   let calls = 0;
   let expectedPaths = paths;
@@ -1589,7 +1589,9 @@ test("Windows file attributes use a fixed executable and carry hostile paths onl
     );
     assert.equal(
       options.input,
-      Buffer.from(JSON.stringify(expectedPaths), "utf8").toString("base64"),
+      expectedPaths
+        .map((path) => Buffer.from(path, "utf8").toString("base64"))
+        .join(","),
     );
     return {
       exitCode: 0,
@@ -1695,7 +1697,7 @@ test(
     const root = await mkdtemp(
       join(tmpdir(), "maximize-space-windows-attributes-"),
     );
-    const directory = join(root, "résumé-$()';");
+    const directory = join(root, "résumé,-$()';");
     const file = join(root, "路径.txt");
     try {
       await mkdir(directory);
