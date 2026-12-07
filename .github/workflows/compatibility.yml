@@ -65,9 +65,6 @@ jobs:
           - runner: macos-26-intel
             platform: macos
             architecture: x64
-          - runner: macos-14
-            platform: macos
-            architecture: arm64
           - runner: macos-15
             platform: macos
             architecture: arm64

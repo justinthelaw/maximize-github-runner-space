@@ -50,5 +50,5 @@ pre-commit run --all-files --hook-stage pre-push
 
 - Require green PR CI and completed automated review from Codex.
 - Manually dispatch the seven-class, no-input default-`max` matrix. Its `generated-dist` dependency verifies that the jobs use the committed bundle on fresh runners.
-- Run the 18-label bounded compatibility sweep. Scheduled runs never use default `max`.
+- Run the 17-label bounded compatibility sweep. Scheduled runs never use default `max`.
 - Require numeric outputs and zero failed operations from every destructive smoke job.
