@@ -12,6 +12,7 @@ import { createMacOSAdapter } from "./platforms/macos.js";
 import { createWindowsAdapter } from "./platforms/windows.js";
 import { availableBytes, humanBytes, reportResults } from "./reporting.js";
 import { createRuntimeContext } from "./runtime.js";
+import { withWindowsFileAttributeSession } from "./windows-path.js";
 import type {
   Adapter,
   ComponentId,
@@ -61,6 +62,13 @@ async function run(): Promise<void> {
     );
   }
 
+  await withWindowsFileAttributeSession(async () => finishRun(context, plan));
+}
+
+async function finishRun(
+  context: RuntimeContext,
+  plan: ReturnType<typeof createPlan>,
+): Promise<void> {
   // Do not even initialize a platform package manager or inventory on an
   // unsupported runner or for invalid swap configuration.
   const adapter = await adapterForPlatform(context);
