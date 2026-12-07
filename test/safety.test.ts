@@ -36,6 +36,7 @@ import {
   readWindowsFileAttributes,
   type TargetInspection,
 } from "../src/safety.js";
+import { withWindowsFileAttributeSession } from "../src/windows-path.js";
 import { contextFor } from "./helpers.js";
 
 function linuxMountInfoLine(mountPoint: string): string {
@@ -1706,6 +1707,43 @@ test(
         attributes.map((value) => (value & 0x10) !== 0),
         [true, false],
       );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  "native Windows PowerShell probe session reads fresh attributes and fails closed",
+  { skip: process.platform !== "win32" },
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "maximize-space-probe-session-"));
+    const target = join(root, "路径-$()';");
+    const destination = join(root, "destination");
+    try {
+      await writeFile(target, "fixture");
+      await mkdir(destination);
+      await withWindowsFileAttributeSession(async () => {
+        const [[file], [directory]] = await Promise.all([
+          readWindowsFileAttributes([target]),
+          readWindowsFileAttributes([destination]),
+        ]);
+        assert.equal((file ?? 0) & 0x10, 0);
+        assert.equal((directory ?? 0) & 0x10, 0x10);
+
+        await unlink(target);
+        await symlink(destination, target, "junction");
+        const [junction] = await readWindowsFileAttributes([target]);
+        assert.equal((junction ?? 0) & 0x400, 0x400);
+
+        await assert.rejects(
+          readWindowsFileAttributes([destination, join(root, "missing")]),
+          /probe stage read-attributes/,
+        );
+        assert.deepEqual(await readWindowsFileAttributes([destination]), [
+          directory,
+        ]);
+      });
     } finally {
       await rm(root, { recursive: true, force: true });
     }

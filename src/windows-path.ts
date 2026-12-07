@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { spawn } from "node:child_process";
 import { runCommand, type CommandOptions } from "./command.js";
 import type { CommandResult } from "./types.js";
 
@@ -41,32 +43,139 @@ const TRUSTED_WINDOWS_POWERSHELL =
 const WINDOWS_FILE_ATTRIBUTE_FAILURE_PREFIX = "maximize-space-probe-error:";
 const WINDOWS_FILE_ATTRIBUTE_SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
-  "$stage = 'read-input'",
-  "try {",
-  "  $encoded = [Console]::In.ReadToEnd()",
+  "while ($null -ne ($encoded = [Console]::In.ReadLine())) {",
   "  $stage = 'decode-input'",
-  "  $json = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($encoded))",
-  "  $stage = 'parse-input'",
+  "  try {",
+  "    $json = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($encoded))",
+  "    $stage = 'parse-input'",
   // Windows PowerShell 5.1 emits a JSON array as one pipeline object. The
   // inner grouping forces enumeration; the outer array expression preserves
   // a one-path input as an array.
-  "  $paths = @(($json | ConvertFrom-Json))",
-  "  $stage = 'read-attributes'",
-  "  $attributes = @()",
-  "  foreach ($path in $paths) {",
-  "    $attributes += [int64][System.IO.File]::GetAttributes([string]$path)",
+  "    $paths = @(($json | ConvertFrom-Json))",
+  "    $stage = 'read-attributes'",
+  "    $attributes = @(foreach ($path in $paths) {",
+  "      [int64][System.IO.File]::GetAttributes([string]$path)",
+  "    })",
+  "    $stage = 'serialize-output'",
+  "    [Console]::Out.WriteLine((ConvertTo-Json -Compress -InputObject @($attributes)))",
+  "  } catch {",
+  `    [Console]::Out.WriteLine("${WINDOWS_FILE_ATTRIBUTE_FAILURE_PREFIX}" + $stage)`,
   "  }",
-  "  $stage = 'serialize-output'",
-  "  [Console]::Out.Write((ConvertTo-Json -Compress -InputObject @($attributes)))",
-  "} catch {",
-  `  [Console]::Out.Write("${WINDOWS_FILE_ATTRIBUTE_FAILURE_PREFIX}" + $stage)`,
-  "  exit 1",
   "}",
 ].join("\n");
 const WINDOWS_FILE_ATTRIBUTE_COMMAND = Buffer.from(
   WINDOWS_FILE_ATTRIBUTE_SCRIPT,
   "utf16le",
 ).toString("base64");
+
+const WINDOWS_FILE_ATTRIBUTE_ARGS = [
+  "-NoLogo",
+  "-NoProfile",
+  "-NonInteractive",
+  "-InputFormat",
+  "Text",
+  "-OutputFormat",
+  "Text",
+  "-EncodedCommand",
+  WINDOWS_FILE_ATTRIBUTE_COMMAND,
+];
+const PROBE_TIMEOUT_MS = 30_000;
+const MAX_PROBE_OUTPUT = 2 * 1024 * 1024;
+const attributeSession = new AsyncLocalStorage<
+  (input: string) => Promise<CommandResult>
+>();
+
+/**
+ * Reuse the trusted process, not its observations. Each request still obtains
+ * fresh attributes between the caller's identity checks.
+ */
+export async function withWindowsFileAttributeSession<T>(
+  work: () => Promise<T>,
+): Promise<T> {
+  if (process.platform !== "win32") return await work();
+  const child = spawn(TRUSTED_WINDOWS_POWERSHELL, WINDOWS_FILE_ATTRIBUTE_ARGS, {
+    stdio: ["pipe", "pipe", "pipe"],
+    windowsHide: true,
+    shell: false,
+  });
+  let pending: ((result: CommandResult) => void) | undefined;
+  let failure: CommandResult | undefined;
+  let stdout = "";
+  let stderrLength = 0;
+
+  const fail = (
+    exitCode: number,
+    truncated: "stdout" | "stderr" | undefined = undefined,
+  ): void => {
+    if (failure !== undefined) return;
+    failure = {
+      exitCode,
+      stdout: "",
+      stderr: "",
+      ...(truncated === "stdout" ? { stdoutTruncated: true } : {}),
+      ...(truncated === "stderr" ? { stderrTruncated: true } : {}),
+    };
+    pending?.(failure);
+    child.kill();
+    child.stdin.destroy();
+    child.stdout.destroy();
+    child.stderr.destroy();
+    child.unref();
+  };
+
+  child.on("error", () => fail(127));
+  child.on("close", (code) => fail(code || 1));
+  child.stdin.on("error", () => fail(1));
+  child.stderr.on("data", (chunk: Buffer) => {
+    stderrLength += chunk.length;
+    if (stderrLength > MAX_PROBE_OUTPUT) fail(1, "stderr");
+  });
+  child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+    if (failure !== undefined) return;
+    stdout += chunk;
+    if (stdout.length > MAX_PROBE_OUTPUT) {
+      fail(1, "stdout");
+      return;
+    }
+    const newline = stdout.indexOf("\n");
+    if (newline < 0) return;
+    if (pending === undefined || newline !== stdout.length - 1) {
+      fail(1);
+      return;
+    }
+    const response = stdout.slice(0, newline).trimEnd();
+    pending({ exitCode: 0, stdout: response, stderr: "" });
+  });
+
+  // Inventory may issue parallel requests. Keep one outstanding request so
+  // output cannot be associated with the wrong validation.
+  let tail = Promise.resolve();
+  const read = (input: string): Promise<CommandResult> => {
+    const result = tail.then(async () => {
+      if (failure !== undefined) return failure;
+      return await new Promise<CommandResult>((resolve) => {
+        stdout = "";
+        const deadline = setTimeout(() => fail(124), PROBE_TIMEOUT_MS);
+        pending = (response) => {
+          clearTimeout(deadline);
+          pending = undefined;
+          resolve(response);
+        };
+        child.stdin.write(input + "\n");
+      });
+    });
+    tail = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  };
+  try {
+    return await attributeSession.run(read, work);
+  } finally {
+    fail(1);
+  }
+}
 
 /**
  * Read Windows file attributes without allowing a target path to become code
@@ -75,32 +184,28 @@ const WINDOWS_FILE_ATTRIBUTE_COMMAND = Buffer.from(
  */
 export async function readWindowsFileAttributes(
   paths: readonly string[],
-  execute: WindowsFileAttributeRunner = runCommand,
+  execute?: WindowsFileAttributeRunner,
 ): Promise<readonly number[]> {
   if (paths.length === 0) return [];
 
-  const result = await execute(
-    TRUSTED_WINDOWS_POWERSHELL,
-    [
-      "-NoLogo",
-      "-NoProfile",
-      "-NonInteractive",
-      "-InputFormat",
-      "Text",
-      "-OutputFormat",
-      "Text",
-      "-EncodedCommand",
-      WINDOWS_FILE_ATTRIBUTE_COMMAND,
-    ],
-    {
-      input: Buffer.from(JSON.stringify(paths), "utf8").toString("base64"),
-      silent: true,
-      timeoutMs: 30_000,
-    },
-  );
+  const input = Buffer.from(JSON.stringify(paths), "utf8").toString("base64");
+  const scoped =
+    execute === undefined ? attributeSession.getStore() : undefined;
+  const result =
+    scoped === undefined
+      ? await (execute ?? runCommand)(
+          TRUSTED_WINDOWS_POWERSHELL,
+          WINDOWS_FILE_ATTRIBUTE_ARGS,
+          {
+            input,
+            silent: true,
+            timeoutMs: PROBE_TIMEOUT_MS,
+          },
+        )
+      : await scoped(input);
   const failureStage = new RegExp(
-    `^${WINDOWS_FILE_ATTRIBUTE_FAILURE_PREFIX}(read-input|decode-input|parse-input|read-attributes|serialize-output)$`,
-  ).exec(result.stdout)?.[1];
+    `^${WINDOWS_FILE_ATTRIBUTE_FAILURE_PREFIX}(decode-input|parse-input|read-attributes|serialize-output)$`,
+  ).exec(result.stdout.trimEnd())?.[1];
   const incompleteReasons = [
     ...(result.exitCode === 0 ? [] : [`exit code ${result.exitCode}`]),
     ...(result.stdoutTruncated === true ? ["stdout truncated"] : []),
