@@ -10,12 +10,13 @@ before a large build. Platform and architecture are detected automatically.
 
 ## Quick start
 
-Release tags such as `v0.12.3` are readable pins; use a full commit SHA for an immutable pin.
-Without `with:`, the destructive `max` profile removes all applicable,
-unprotected components.
+Start with `custom` on a new workflow. Opt in only to components you have measured as disposable.
 
-For a new workflow, begin with the conservative `custom` profile and opt in
-only to components you have measured as disposable:
+- Use release tags such as `v0.12.3` for a readable pin or a full commit SHA for an immutable pin.
+- Quote `remove-*` values: `custom` selects a component only when its input is exactly the string `"true"`.
+- Omitting `with:` selects the destructive default `max` profile.
+
+### Custom profile
 
 ```yaml
 jobs:
@@ -38,10 +39,9 @@ jobs:
       - run: echo "Reclaimed ${{ steps.cleanup.outputs.reclaimed-bytes }} bytes"
 ```
 
-Quote `remove-*` values: `custom` selects a component only when its input is
-exactly the string `"true"`.
+### Max profile
 
-For `max`, preserve every required component and opt into swap separately:
+Protect every required component and opt into swap separately.
 
 ```yaml
 - uses: justinthelaw/maximize-github-runner-space@v0.12.3
@@ -53,38 +53,24 @@ For `max`, preserve every required component and opt into swap separately:
 
 ## Profiles at a glance
 
-- `max` is the default. It enables all components that apply to the detected
-  platform, except component IDs listed in `skip-components`.
-- `custom` enables only the `remove-*` inputs set to `"true"`; it ignores
-  `skip-components` for compatibility.
-- `swapfile-size` is separate from both profiles. It is supported only on a
-  privileged Linux VM; omit it to leave swap unchanged.
+| Setting | Behavior |
+| --- | --- |
+| `max` (default) | Removes all components applicable to the runner unless listed in `skip-components`. |
+| `custom` | Removes only components whose `remove-*` input equals `"true"`; ignores `skip-components`. |
+| `swapfile-size` | Separate opt-in for privileged Linux VMs; omit to leave swap unchanged. |
 
-`max` can remove the default PowerShell 7 shell on Windows, unselected Xcode
-installations on macOS, and Docker data or build tools on Linux and Windows.
-Use `custom` first on a new platform integration, or protect required tools
-with `skip-components`.
-
-On Linux and macOS, Gradle cleanup owns the shared `~/.gradle` user state;
-under `max`, skipping either Android or Gradle preserves it.
-
-See [component ownership and skip precedence](docs/CONFIGURATION.md#profile-and-skip-semantics)
-before protecting shared toolchains or grouped components.
+- Protect PowerShell 7 on Windows, unselected Xcodes on macOS, and any required Docker data or build tools on Linux and Windows.
+- On Linux and macOS, Gradle cleanup owns the shared `~/.gradle` user state. Under `max`, skipping either Android or Gradle preserves it.
+- Check [component ownership and skip precedence](docs/CONFIGURATION.md#profile-and-skip-semantics) before protecting shared toolchains or grouped components.
 
 ## Runner support
 
-The action supports ephemeral standard GitHub-hosted Ubuntu, Windows, and
-macOS runner images, including the supported x64 and arm64 families. It also
-supports GitHub's `ubuntu-slim` container with capability-aware cleanup; that
-environment cannot manage swap, mounts, or a Docker daemon.
+Use ephemeral, standard GitHub-hosted runners. See the [support matrix](docs/RUNNER-SUPPORT.md) for exact labels and platform caveats.
 
-Self-hosted runners, larger runners, and arbitrary job containers are outside
-the support contract. The action validates the fixed runner-image metadata
-before it schedules cleanup. A component absent from a supported image is
-reported as a no-op or unsupported result rather than an error.
-
-See [runner support](docs/RUNNER-SUPPORT.md) for the exact supported-label
-matrix, platform caveats, and image-drift policy.
+- **Supported:** Ubuntu, Windows, and macOS standard runner images, including supported x64 and arm64 families.
+- **Limited:** `ubuntu-slim` uses capability-aware cleanup without swap, mounts, or a Docker daemon.
+- **Not supported:** Self-hosted runners, larger runners, and arbitrary job containers.
+- **Before cleanup:** The action validates fixed runner-image metadata. Absent components report a no-op or unsupported result.
 
 ## Outputs
 

@@ -24,11 +24,20 @@ With `max`, every component applicable to the detected platform is selected unle
 
 ### `swapfile-size`
 
-`swapfile-size` is independent of profile selection and works only on a privileged Linux VM. `0` removes `/mnt/swapfile`; positive values create or replace it. Accepted examples include `512MiB`, `2G`, `1.5GiB`, and a plain GiB value such as `2`. Positive values must be at least 1 MiB and fit signed 64-bit byte arithmetic. Invalid values, unprivileged/container Linux, macOS, and Windows fail before cleanup and leave existing swap unchanged. A failed replacement is fatal and rolls back.
+`swapfile-size` is independent of profile selection and works only on a privileged Linux VM.
+
+| Value | Effect |
+| --- | --- |
+| Omitted | Leaves swap unchanged. |
+| `0` | Removes `/mnt/swapfile`. |
+| Positive | Creates or replaces swap; values must be at least 1 MiB and fit signed 64-bit byte arithmetic. Examples: `512MiB`, `2G`, `1.5GiB`, or a plain GiB value such as `2`. |
+
+- Invalid values and requests on unprivileged/container Linux, macOS, or Windows fail before cleanup and leave existing swap unchanged.
+- A failed replacement is fatal and rolls back.
 
 ## Component inputs
 
-In `custom`, set inputs to `"true"`. In `max`, applicable components are selected by default. The registry below defines platform applicability; individual images may lack a component.
+In `custom`, set inputs to `"true"`; in `max`, applicable components are selected by default. Individual images may lack a listed component.
 
 | Input | Component ID | Platforms | Effect |
 | --- | --- | --- | --- |
@@ -98,6 +107,8 @@ In `custom`, set inputs to `"true"`. In `max`, applicable components are selecte
 
 ## Failure behavior
 
-The action fails before mutation for invalid `cleanup-profile` or `skip-components` values, unsupported runner identities and containers, incompatible runner-image metadata, and invalid or unsupported swap requests. On Linux, a mounted filesystem at or below a recursive cleanup target is refused; the complete plan stops before mutation. Swap failures and failures to stop a required service are also fatal because continuing could leave the machine in an unsafe state. On macOS, when Homebrew cleanup or a Homebrew-owned component is selected, Homebrew configuration validation and preparation are fatal preflight requirements; a failure stops cleanup.
-
-Ordinary component cleanup is best-effort. The action records `removed`, `not-found`, `unsupported`, and `failed` results; ordinary failures do not stop later operations, are emitted as warnings, and increase `failed-operations`.
+| Outcome | Conditions and behavior |
+| --- | --- |
+| Fails before cleanup | Invalid profile or skip list; unsupported runner or container; incompatible runner-image metadata; invalid or unsupported swap request; a mounted filesystem at or below a Linux recursive target (refused); or failed macOS Homebrew validation/preparation when Homebrew or an owned component is selected. |
+| Fatal during cleanup | Failed swap transaction (rolls back) or failure to stop a required service. |
+| Best-effort | Ordinary operations report `removed`, `not-found`, `unsupported`, or `failed`. Ordinary failures emit warnings, increase `failed-operations`, and do not stop later operations. |
