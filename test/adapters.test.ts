@@ -69,6 +69,25 @@ for (const platform of ["linux", "macos", "windows"] as const) {
   });
 }
 
+test("Windows max removes Chocolatey dependents first and retains inbox Pester", async () => {
+  const adapter = await factories.windows();
+  const plan = maxPlan();
+  const operations = prepareOperations(await adapter.operations(plan), plan);
+  const ids = operations.map(({ id }) => id);
+  const minikube = ids.indexOf("windows:choco:minikube:minikube");
+  const kubectl = ids.indexOf("windows:choco:kubectl:kubernetes-cli");
+  assert.ok(minikube >= 0 && kubectl > minikube);
+  assert.ok(
+    operations.some(
+      ({ description }) =>
+        description === "Remove PowerShell module PSScriptAnalyzer",
+    ),
+  );
+  assert.ok(
+    !operations.some(({ description }) => /\bPester\b/i.test(description)),
+  );
+});
+
 test("platform-specific capabilities do not leak across adapters", async () => {
   const supported = async (
     platform: Platform,

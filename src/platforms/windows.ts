@@ -233,7 +233,6 @@ export interface WindowsServiceControl {
 const DEFINITION_POWERSHELL_MODULES = [
   "DockerMsftProvider",
   "MarkdownPS",
-  "Pester",
   "PowerShellGet",
   "PSScriptAnalyzer",
   "PSWindowsUpdate",
@@ -2942,6 +2941,7 @@ export async function createWindowsAdapter(
         "WindowsPowerShell",
         "Modules",
       );
+      // Pester is shipped with Windows; never remove its inbox module tree.
       for (const moduleName of DEFINITION_POWERSHELL_MODULES) {
         addFixed(
           "powershell",
@@ -3167,9 +3167,10 @@ export async function createWindowsAdapter(
 
       const chocoComponents: readonly [ComponentId, readonly string[]][] = [
         ["azcopy", ["azcopy10"]],
+        // Chocolatey serializes package operations; remove the dependent first.
+        ["minikube", ["minikube"]],
         ["kubectl", ["kubernetes-cli"]],
         ["helm", ["kubernetes-helm"]],
-        ["minikube", ["minikube"]],
         ["maven", ["maven"]],
         ["gradle", ["gradle"]],
         ["ant", ["ant"]],
