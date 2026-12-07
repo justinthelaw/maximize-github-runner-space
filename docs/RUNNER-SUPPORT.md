@@ -24,7 +24,7 @@ This action supports ephemeral, standard GitHub-hosted runner images. It does no
   `ubuntu-22.04-arm`, `ubuntu-24.04-arm`, `ubuntu-26.04-arm`.
 - Windows: `windows-2022`, `windows-2025`, `windows-2025-vs2026`,
   `windows-11-arm`, `windows-11-vs2026-arm`.
-- macOS: `macos-14`, `macos-15`, `macos-26`, `xcode-27`,
+- macOS: `macos-15`, `macos-26`, `xcode-27`,
   `macos-15-intel`, `macos-26-intel`.
 <!-- compatibility-labels:end -->
 
@@ -67,7 +67,7 @@ Runner images change independently of action releases. Pin an explicit runner la
 | When | Coverage |
 | --- | --- |
 | PR | Deterministic quality checks, Ubuntu swap and skip coverage, and representative destructive smoke tests. Smoke jobs assert numeric output contracts and zero failed operations. Windows also verifies Visual Studio inventory and eligible standalone SDK registration without mutation. |
-| Scheduled or manual | Exact 18-label bounded compatibility matrix for native adapters. Scheduled runs never execute default `max`. |
+| Scheduled or manual | Exact 17-label bounded compatibility matrix for native adapters. Scheduled runs never execute default `max`. |
 | Manual only | Seven-class default-max matrix with no inputs on fresh runners: `ubuntu-latest`, `ubuntu-24.04-arm`, `ubuntu-slim`, `windows-latest`, `windows-11-arm`, `macos-latest`, and `macos-15-intel`. The generated-dist job must pass before the dispatch-only default-max jobs start, so they exercise the committed bundle. |
 
 See the [release gate](CONTRIBUTING.md#release-gate) for prerequisites.

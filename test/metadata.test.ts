@@ -673,7 +673,6 @@ function assertWorkflowTopology(
     },
     { runner: "macos-15-intel", platform: "macos", architecture: "x64" },
     { runner: "macos-26-intel", platform: "macos", architecture: "x64" },
-    { runner: "macos-14", platform: "macos", architecture: "arm64" },
     { runner: "macos-15", platform: "macos", architecture: "arm64" },
     { runner: "macos-26", platform: "macos", architecture: "arm64" },
     { runner: "xcode-27", platform: "macos", architecture: "arm64" },
@@ -1383,7 +1382,7 @@ test("the exact-label sweep stays aligned with runner support docs", async () =>
 
   assert.equal(new Set(workflowLabels).size, workflowLabels.length);
   assert.equal(new Set(documentedLabels).size, documentedLabels.length);
-  assert.equal(workflowLabels.length, 18);
+  assert.equal(workflowLabels.length, 17);
   assert.deepEqual([...workflowLabels].sort(), [...documentedLabels].sort());
   assertExactImageSmokeContract(exactImageJob, smokeAction);
 });
@@ -1812,7 +1811,7 @@ test("public docs describe the v0.12.3 safety and release contracts", async () =
   );
   assert.match(migrations, /Linux[\s\S]*macOS[\s\S]*Windows/);
   assert.match(runnerSupport, /seven-class[\s\S]*default-max/i);
-  assert.match(runnerSupport, /18-label[\s\S]*bounded compatibility/i);
+  assert.match(runnerSupport, /17-label[\s\S]*bounded compatibility/i);
   assert.match(
     runnerSupport,
     /generated-dist job must pass before the dispatch-only default-max jobs start/i,
@@ -1823,7 +1822,7 @@ test("public docs describe the v0.12.3 safety and release contracts", async () =
   );
   assert.match(
     contributing,
-    /PR CI[\s\S]*automated review[\s\S]*seven-class[\s\S]*18-label/i,
+    /PR CI[\s\S]*automated review[\s\S]*seven-class[\s\S]*17-label/i,
   );
   assert.match(
     contributing,
