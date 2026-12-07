@@ -59,3 +59,14 @@ pre-commit run --all-files --hook-stage pre-push
   avoid a component-by-OS Cartesian product.
 - Keep every-label and preview coverage in the scheduled/manual workflow,
   cap matrix parallelism, time out every job, and cancel superseded PR runs.
+
+## PR validation
+
+- Watch CI on the latest PR commit and fix root causes until green. Retry only likely transient failures, with a reasonable limit. Reduce runtime and flakiness without dropping meaningful behavioral coverage. Do not skip or weaken checks.
+- Run Codex Code Review on the latest commit. Fix valid P0/P1 findings and rerun review until none remain. For an invalid finding, reply with the evidence and rationale, then resolve the thread.
+- After authorization to merge, use a signed squash commit on `main`. PR commits may be unsigned; verify the squash signature and post-merge CI.
+
+## Documentation style
+
+- Put any prose introduction at the top of its section and limit it to 2–3 sentences. Prefer bullets for steps or facts, tables for comparisons, and Mermaid for flows or relationships.
+- Keep commands, test cases, and examples intact. Remove repetition, preserve useful detail, and use consistent, descriptive headings.

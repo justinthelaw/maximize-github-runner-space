@@ -14,9 +14,10 @@ This action supports ephemeral, standard GitHub-hosted runner images. It does no
 | macOS Intel VM | Full | Uses the Intel Homebrew layout and preserves the selected Xcode. |
 | macOS arm64 VM | Full, capability-aware | Uses the Apple Silicon Homebrew layout and preserves the selected Xcode. |
 
-"Full" support does not imply every component is installed. Absent components report `not-found` or `unsupported`.
+- **Full support:** Absent components still report `not-found` or `unsupported`.
+- **Label source:** GitHub's [public-runner](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#standard-github-hosted-runners-for-public-repositories) and [private-runner](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#standard-github-hosted-runners-for-private-repositories) tables list current resources and labels. Explicit labels select an OS family, not a frozen image; `-latest` can move.
 
-The scheduled/manual compatibility sweep exercises these exact labels:
+### Compatibility sweep labels
 
 <!-- compatibility-labels:start -->
 - Linux: `ubuntu-slim`, `ubuntu-22.04`, `ubuntu-24.04`, `ubuntu-26.04`,
@@ -27,8 +28,6 @@ The scheduled/manual compatibility sweep exercises these exact labels:
   `macos-15-intel`, `macos-26-intel`.
 <!-- compatibility-labels:end -->
 
-GitHub's [standard public-runner](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#standard-github-hosted-runners-for-public-repositories) and [standard private-runner](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#standard-github-hosted-runners-for-private-repositories) tables are the authoritative current source for hosted-runner labels and resources. `-latest` labels move. Explicit labels select an OS family, not a fixed image version.
-
 ## Runtime image validation
 
 The action does not authorize cleanup from workflow-overridable values such as `ImageOS`, `ImageVersion`, `HOME`, or a selected path. Before it initializes an adapter or package manager, it reads the fixed runner-images image-data record:
@@ -37,35 +36,38 @@ The action does not authorize cleanup from workflow-overridable values such as `
 - macOS: `/Users/runner/imagedata.json`
 - Windows: `C:\imagedata.json`
 
-For a VM, the record must be a single supported `Runner Image` identity whose label, numeric version, source branch, manifest path, operating system, and architecture agree. Missing, malformed, linked, oversized, duplicate, or mismatched records fail before cleanup. Container mode accepts only the runner-images `ubuntu:24.04` Docker identity used by `ubuntu-slim`; other job containers fail before mutation.
-
-This check is compatibility evidence, not signed attestation. A prior privileged workflow step can alter local state, and the check cannot prove a runner's billing or size class.
+- **VM:** Accept only one supported `Runner Image` identity whose label, numeric version, source branch, manifest path, OS, and architecture agree.
+- **Container:** Accept only the runner-images `ubuntu:24.04` Docker identity used by `ubuntu-slim`.
+- **Reject before mutation:** Missing, malformed, linked, oversized, duplicate, or mismatched records, plus all other job containers.
+- **Trust limit:** This is compatibility evidence, not signed attestation. A prior privileged step can alter local state, and the check cannot prove a billing or size class.
 
 ## Platform constraints and destructive caveats
 
-[`ubuntu-slim`](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#single-cpu-runners) is an unprivileged, minimal container with a 15-minute job timeout. Its missing inventory and Docker daemon are normal conditions; the action never creates swap or mounts there.
-
-On Windows, `max` can remove PowerShell 7, the default shell for later workflow `run` steps. Protect `powershell`, use `custom`, or choose a remaining shell explicitly. Windows base-image Microsoft Edge is preserved and reported as unsupported, although its separately installed WebDriver can be removed.
-
-On macOS, Xcode cleanup removes unselected versioned Xcode applications while preserving the Xcode selected by `xcode-select`. Homebrew cleanup verifies the architecture-specific executable and does not recursively delete either Homebrew prefix or unknown packages installed by earlier workflow steps.
-
-On Linux, `swapfile-size` works only on a privileged VM. Container, macOS, and Windows requests fail before cleanup and leave existing swap unchanged. See the [configuration reference](CONFIGURATION.md#swapfile-size) for accepted values.
+| Platform | What to preserve or expect |
+| --- | --- |
+| [`ubuntu-slim`](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#single-cpu-runners) | Unprivileged minimal container; no swap, mounts, or Docker-daemon cleanup; 15-minute job timeout. Missing inventory is expected. |
+| Windows | `max` can remove PowerShell 7, the default shell. Protect `powershell`, use `custom`, or explicitly choose a remaining shell. Base-image Edge is preserved and reports unsupported; its separately installed WebDriver can be removed. |
+| macOS | Xcode cleanup preserves the Xcode selected by `xcode-select`. Homebrew checks the architecture-specific executable and preserves both prefixes and unknown workflow-installed packages. |
+| Linux | [`swapfile-size`](CONFIGURATION.md#swapfile-size) works only on privileged VMs. Container Linux, macOS, and Windows requests fail before cleanup without changing swap. |
 
 ## Safety and result semantics
 
-The complete cleanup plan is validated before its first mutation. Deletion targets are derived from runner context, native package metadata, resolved executables, or bounded runner-image definitions; protected roots and unsafe paths are rejected. On Linux, recursive removal also refuses any target that is a mount point or contains a mounted filesystem.
-
-Invalid profile or component names, an unsupported runner identity, an invalid swap request, a failed swap transaction, and a required service stop failure are fatal. Swap replacement rolls back when it cannot safely complete. On macOS, selecting Homebrew cleanup or a Homebrew-owned component makes Homebrew configuration validation and preparation a fatal preflight requirement; failure stops cleanup.
-
-Ordinary removal is best-effort for compatibility with existing workflows. Each operation reports `removed`, `not-found`, `unsupported`, or `failed`; the action continues after ordinary failures, emits a warning, and exposes their count through `failed-operations`.
+- The complete plan is validated before mutation. Targets come from runner context, package metadata, resolved executables, or bounded runner-image definitions. Protected roots and unsafe paths are rejected.
+- Linux recursive removal refuses a mount point or mounted descendant.
+- See [failure behavior](CONFIGURATION.md#failure-behavior) for fatal preflight and cleanup failures, transactional swap rollback, and best-effort operation results.
 
 ## Image drift and CI coverage
 
-Runner images change independently of action releases. Use `v0.12.3` as a readable release pin or a full action commit SHA as an immutable pin. Pinning an explicit runner label reduces surprises from `-latest`, but does not freeze GitHub's regularly refreshed image inventory. Track the official runner-images [latest-image migration process](https://github.com/actions/runner-images#latest-migration-process), [support policy](https://github.com/actions/runner-images#support-policy), and [available images](https://github.com/actions/runner-images#available-images). Treat an absent component as a normal image variation and re-measure reclaimed space after image changes.
+Runner images change independently of action releases. Pin an explicit runner label to reduce surprises, and use a full action commit SHA for an immutable action pin (`v0.12.3` is a readable release pin).
 
-Pull requests run deterministic quality checks, Ubuntu swap/skip coverage, and representative destructive smoke tests for the remaining runner families. Those smoke jobs assert the numeric output contracts and zero failed operations. Windows smoke also validates, without mutation, that the hosted image exposes a Visual Studio inventory and an eligible standalone SDK registration through the action's strict parser. The scheduled/manual compatibility workflow keeps the exact 18-label matrix above to bounded native-adapter cleanup; scheduled runs never execute default `max`. A manual dispatch also runs a fresh-runner, seven-class no-input default-max matrix covering `ubuntu-latest`, `ubuntu-24.04-arm`, `ubuntu-slim`, `windows-latest`, `windows-11-arm`, `macos-latest`, and `macos-15-intel`. The generated-dist job must pass before the dispatch-only default-max jobs start, so every default invocation exercises the committed bundle on a fresh runner.
+- Track GitHub's [latest-image migration process](https://github.com/actions/runner-images#latest-migration-process), [support policy](https://github.com/actions/runner-images#support-policy), and [available images](https://github.com/actions/runner-images#available-images).
+- Treat absent components as normal image variation and re-measure reclaimed space after image changes.
+- Keep per-component safety and behavior in fast tests instead of testing every component against every image.
 
-A release requires green PR CI, completed automated review, the manual
-seven-class default-max matrix, and the 18-label bounded compatibility sweep.
-The project keeps component behavior and safety checks in fast tests rather
-than running every component against every operating-system image.
+| When | Coverage |
+| --- | --- |
+| PR | Deterministic quality checks, Ubuntu swap and skip coverage, and representative destructive smoke tests. Smoke jobs assert numeric output contracts and zero failed operations. Windows also verifies Visual Studio inventory and eligible standalone SDK registration without mutation. |
+| Scheduled or manual | Exact 18-label bounded compatibility matrix for native adapters. Scheduled runs never execute default `max`. |
+| Manual only | Seven-class default-max matrix with no inputs on fresh runners: `ubuntu-latest`, `ubuntu-24.04-arm`, `ubuntu-slim`, `windows-latest`, `windows-11-arm`, `macos-latest`, and `macos-15-intel`. The generated-dist job must pass before the dispatch-only default-max jobs start, so they exercise the committed bundle. |
+
+See the [release gate](CONTRIBUTING.md#release-gate) for prerequisites.

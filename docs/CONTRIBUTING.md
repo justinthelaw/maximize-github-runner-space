@@ -11,10 +11,8 @@ from `main`, install locked dependencies, then install the hooks:
 pre-commit install --hook-type pre-commit --hook-type pre-push
 ```
 
-Keep `@types/node` on the Node.js 22 line so compilation checks the minimum
-supported development runtime. The published action continues to use Node.js 24.
-Dependabot updates Node types within that major; review a runtime-floor change
-separately before allowing a new major.
+- Keep `@types/node` on the Node.js 22 line to check the minimum supported development runtime.
+- The published action uses Node.js 24. Review a runtime-floor change separately before allowing Dependabot to upgrade Node types across majors.
 
 ## Safety rules
 
@@ -43,16 +41,14 @@ pre-commit run --all-files --hook-stage pre-push
 
 ## Pull request expectations
 
-Use a conventional-style commit where practical. Describe the change and its
-runner/toolchain risk, include validation results, and update documentation
-when public behavior changes.
+- Use a conventional-style commit where practical.
+- Describe the change and any runner or toolchain risk.
+- Include validation results and update docs for public behavior changes.
+- Follow the [PR validation standard](../AGENTS.md#pr-validation).
 
 ## Release gate
 
-Before publishing a release, require green PR CI, completed automated review,
-the manually dispatched seven-class default-max matrix, and the 18-label
-bounded compatibility sweep. The scheduled compatibility run remains bounded;
-default `max` release validation runs only on fresh runners from a manual
-dispatch. Its `generated-dist` job is an explicit dependency of the no-input
-default-max jobs, ensuring they use the committed bundle on fresh runners.
-Each destructive smoke must assert numeric outputs and zero failed operations.
+- Require green PR CI and completed automated review from Codex.
+- Manually dispatch the seven-class, no-input default-`max` matrix. Its `generated-dist` dependency verifies that the jobs use the committed bundle on fresh runners.
+- Run the 18-label bounded compatibility sweep. Scheduled runs never use default `max`.
+- Require numeric outputs and zero failed operations from every destructive smoke job.
