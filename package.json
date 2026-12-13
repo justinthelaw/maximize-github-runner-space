@@ -25,7 +25,7 @@
   "devDependencies": {
     "@types/node": "22.20.7",
     "@vercel/ncc": "0.45.0",
-    "prettier": "3.10.1",
+    "prettier": "3.10.2",
     "typescript": "7.0.2"
   }
 }
