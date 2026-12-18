@@ -23,9 +23,9 @@
     "@actions/core": "3.0.1"
   },
   "devDependencies": {
-    "@types/node": "22.20.7",
+    "@types/node": "22.20.8",
     "@vercel/ncc": "0.45.0",
-    "prettier": "3.10.2",
-    "typescript": "7.0.2"
+    "prettier": "3.10.3",
+    "typescript": "7.1.2"
   }
 }
