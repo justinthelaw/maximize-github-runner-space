@@ -1,11 +1,16 @@
 # Contributing
 
-Use the [configuration reference](CONFIGURATION.md) for action behavior. Report suspected vulnerabilities privately using the [security policy](SECURITY.md).
+Follow the [repository map](../AGENTS.md#repository-map) from action metadata to
+the planner, platform adapters, and tests. Use the [configuration reference](CONFIGURATION.md)
+for inputs and behavior, and [runner support](RUNNER-SUPPORT.md#image-drift-and-ci-coverage)
+to decide whether a change needs a real runner check. Report suspected
+vulnerabilities privately using the [security policy](SECURITY.md).
 
 ## Prerequisites
 
 Development requires Node.js 22 or newer, npm, and pre-commit. Create a branch
-from `main`, install locked dependencies, then install the hooks:
+from `main`. Install dependencies using the first command under [Required validation](#required-validation),
+then install the hooks:
 
 ```bash
 pre-commit install --hook-type pre-commit --hook-type pre-push
