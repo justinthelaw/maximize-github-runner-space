@@ -1779,14 +1779,21 @@ test("release workflow contracts reject path and ordering decoys", async () => {
 });
 
 test("public docs describe safety and signed release contracts", async () => {
-  const [readme, configuration, migrations, runnerSupport, contributing] =
-    await Promise.all([
-      readFile("README.md", "utf8"),
-      readFile("docs/CONFIGURATION.md", "utf8"),
-      readFile("docs/MIGRATIONS.md", "utf8"),
-      readFile("docs/RUNNER-SUPPORT.md", "utf8"),
-      readFile("docs/CONTRIBUTING.md", "utf8"),
-    ]);
+  const [
+    readme,
+    configuration,
+    migrations,
+    runnerSupport,
+    contributing,
+    release,
+  ] = await Promise.all([
+    readFile("README.md", "utf8"),
+    readFile("docs/CONFIGURATION.md", "utf8"),
+    readFile("docs/MIGRATIONS.md", "utf8"),
+    readFile("docs/RUNNER-SUPPORT.md", "utf8"),
+    readFile("docs/CONTRIBUTING.md", "utf8"),
+    readFile("docs/RELEASE.md", "utf8"),
+  ]);
 
   assert.equal(
     [
@@ -1869,12 +1876,15 @@ test("public docs describe safety and signed release contracts", async () => {
     runnerSupport,
     /numeric output contracts and zero failed operations/i,
   );
+  assert.match(contributing, /\(RELEASE\.md\)/);
+  assert.match(readme, /\(docs\/RELEASE\.md\)/);
+  assert.doesNotMatch(contributing, /release_candidate/);
   assert.match(
-    contributing,
+    release,
     /PR passed CI and Codex review[\s\S]*signed squash commit[\s\S]*17 exact labels[\s\S]*seven no-input default-max/i,
   );
   assert.match(
-    contributing,
+    release,
     /release_candidate[\s\S]*candidate signature[\s\S]*checkout matches[\s\S]*exact SHA and successful workflow URL/i,
   );
 });

@@ -11,4 +11,4 @@
 - Use read-only repository permissions unless a job needs more. Pin external
   actions and hooks to full SHAs with recognizable release comments; keep
   weekly Dependabot groups by ecosystem and review the changes together.
-- For a release, follow the [signed-candidate gate](../docs/CONTRIBUTING.md#release-gate).
+- For a release, follow the [release runbook](../docs/RELEASE.md).

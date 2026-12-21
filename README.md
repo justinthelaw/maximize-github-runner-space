@@ -91,6 +91,7 @@ Use ephemeral, standard GitHub-hosted runners. See the [support matrix](docs/RUN
   validation, platform constraints, and CI coverage.
 - [Migration notes](docs/MIGRATIONS.md): actionable upgrade guidance.
 - [Contributing](docs/CONTRIBUTING.md): local development and change guidance.
+- [Releasing](docs/RELEASE.md): maintainer checklist for verifying and publishing a version.
 - [Security policy](docs/SECURITY.md): vulnerability reporting and disclosure.
 - [Support](docs/SUPPORT.md): help and issue-routing guidance.
 - [License](LICENSE): project license terms.
