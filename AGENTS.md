@@ -21,15 +21,12 @@
 - `docs/RUNNER-SUPPORT.md`: runner support contract and compatibility policy.
 - `dist/`: committed `ncc` bundle consumed by Actions.
 
-## Required validation
+## Start here
 
-```bash
-npm ci --ignore-scripts
-npm test
-npm run format:check
-npm run check-dist
-pre-commit run --all-files --hook-stage pre-push
-```
+- Use [Contributing](docs/CONTRIBUTING.md) for setup and required validation.
+- Use the [Security policy](docs/SECURITY.md) for reporting, not a public PR.
+- Read the [CI instructions](.github/AGENTS.md) before editing workflows, local
+  actions, or Dependabot configuration.
 
 ## Destructive-change rules
 
@@ -52,19 +49,21 @@ pre-commit run --all-files --hook-stage pre-push
   relevant tests and workflows, README, `docs/CONFIGURATION.md`, and
   `docs/RUNNER-SUPPORT.md`.
 
-## CI cost policy
-
-- Put planner, path, and adapter-shape coverage in the single Linux quality job.
-- Test each of the seven standard runner environment classes once on PRs;
-  avoid a component-by-OS Cartesian product.
-- Keep every-label and preview coverage in the scheduled/manual workflow,
-  cap matrix parallelism, time out every job, and cancel superseded PR runs.
-
 ## PR validation
 
-- Watch CI on the latest PR commit and fix root causes until green. Retry only likely transient failures, with a reasonable limit. Reduce runtime and flakiness without dropping meaningful behavioral coverage. Do not skip or weaken checks.
-- Run Codex Code Review on the latest commit. Fix valid P0/P1 findings and rerun review until none remain. For an invalid finding, reply with the evidence and rationale, then resolve the thread.
-- After authorization to merge, use a signed squash commit on `main`. PR commits may be unsigned; verify the squash signature and post-merge CI.
+See the [shared maintainer playbook](https://github.com/justinthelaw/law-config/blob/main/docs/setup-ai.md#fix-and-release-a-change) for the full fix-and-release workflow. These gates apply here:
+
+- Iterate until required CI is green and Codex Code Review has completed on
+  the exact PR head with no outstanding actionable findings. Recheck both
+  after every pushed fix.
+- Fix root causes in surgical commits that preserve behavior and runtime
+  performance. Do not suppress real failures, weaken checks, or add needless
+  complexity. Limit retries to likely transient failures.
+- For a mistaken or out-of-scope Codex finding, reply on the PR with evidence
+  and rationale, then resolve it or document why no change is appropriate.
+  Do not silently ignore valid findings.
+- After merge authorization, use a signed squash commit on `main`. PR commits
+  may be unsigned. Verify the squash signature and post-merge CI.
 
 ## Documentation style
 

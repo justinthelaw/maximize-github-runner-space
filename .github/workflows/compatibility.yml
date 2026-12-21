@@ -5,11 +5,16 @@ permissions:
 
 on:
   workflow_dispatch:
+    inputs:
+      release_candidate:
+        description: Full signed main commit SHA (required for release evidence)
+        required: false
+        type: string
   schedule:
     - cron: "17 8 * * 1"
 
 concurrency:
-  group: compatibility-${{ github.ref }}
+  group: compatibility-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -128,10 +133,24 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Use the minimum supported Node.js version
+      - name: Verify signed release candidate
+        if: inputs.release_candidate != ''
+        shell: bash
+        env:
+          CANDIDATE: ${{ inputs.release_candidate }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$CANDIDATE" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$GITHUB_REF" == refs/heads/main && "$(git rev-parse HEAD)" == "$CANDIDATE" ]]
+          verified="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${CANDIDATE}" --jq '.commit.verification.verified')"
+          [[ "$verified" == true ]]
+          printf 'Release candidate: %s (GitHub-verified signature).\n' "$CANDIDATE" >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Use the canonical bundle build runtime
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "22"
+          node-version: "26.15.1"
           package-manager-cache: false
 
       - name: Install locked dependencies
@@ -163,6 +182,19 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Assert default-max AzCopy fixture exists on Unix
+        if: matrix.platform != 'windows'
+        shell: bash
+        run: command -v azcopy >/dev/null
+
+      - name: Assert default-max AzCopy fixture exists on Windows
+        if: matrix.platform == 'windows'
+        shell: powershell
+        run: |
+          if (-not (Get-Command azcopy -ErrorAction SilentlyContinue)) {
+            throw 'Expected the runner image to contain AzCopy.'
+          }
+
       - name: Run no-input default max
         id: cleanup
         uses: ./
@@ -181,12 +213,17 @@ jobs:
           EXPECTED_ARCHITECTURE: ${{ matrix.architecture }}
         run: |
           set -euo pipefail
-          [[ "$BEFORE" =~ ^[0-9]+$ ]]
-          [[ "$AFTER" =~ ^[0-9]+$ ]]
-          [[ "$RECLAIMED" =~ ^[0-9]+$ ]]
+          decimal='^(0|[1-9][0-9]{0,17})$'
+          [[ "$BEFORE" =~ $decimal && "$AFTER" =~ $decimal && "$RECLAIMED" =~ $decimal ]]
+          expected=$(( AFTER > BEFORE ? AFTER - BEFORE : 0 ))
+          [[ "$RECLAIMED" == "$expected" ]]
           [[ "$FAILED_OPERATIONS" == 0 ]]
           [[ "$PLATFORM" == "$EXPECTED_PLATFORM" ]]
           [[ "$ARCHITECTURE" == "$EXPECTED_ARCHITECTURE" ]]
+          if command -v azcopy >/dev/null || command -v azcopy10 >/dev/null; then
+            echo "AzCopy was not removed"
+            exit 1
+          fi
 
       - name: Verify default-max outputs on Windows
         if: matrix.platform == 'windows'
@@ -204,6 +241,12 @@ jobs:
           if ($env:BEFORE -notmatch '^\d+$') { throw 'Invalid before output.' }
           if ($env:AFTER -notmatch '^\d+$') { throw 'Invalid after output.' }
           if ($env:RECLAIMED -notmatch '^\d+$') { throw 'Invalid reclaimed output.' }
+          $delta = [bigint]$env:AFTER - [bigint]$env:BEFORE
+          $expected = if ($delta -gt 0) { $delta } else { [bigint]0 }
+          if ([bigint]$env:RECLAIMED -ne $expected) { throw 'Inconsistent reclaimed output.' }
           if ($env:FAILED_OPERATIONS -ne '0') { throw 'A default-max operation failed.' }
           if ($env:PLATFORM -ne $env:EXPECTED_PLATFORM) { throw 'Platform mismatch.' }
           if ($env:ARCHITECTURE -ne $env:EXPECTED_ARCHITECTURE) { throw 'Architecture mismatch.' }
+          if (Get-Command azcopy, azcopy10 -ErrorAction SilentlyContinue) {
+            throw 'AzCopy was not removed.'
+          }
