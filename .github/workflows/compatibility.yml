@@ -145,7 +145,7 @@ jobs:
           [[ "$GITHUB_REF" == refs/heads/main && "$(git rev-parse HEAD)" == "$CANDIDATE" ]]
           verified="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${CANDIDATE}" --jq '.commit.verification.verified')"
           [[ "$verified" == true ]]
-          printf 'Release candidate: `%s` (GitHub-verified signature).\n' "$CANDIDATE" >>"$GITHUB_STEP_SUMMARY"
+          printf 'Release candidate: %s (GitHub-verified signature).\n' "$CANDIDATE" >>"$GITHUB_STEP_SUMMARY"
 
       - name: Use the canonical bundle build runtime
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
