@@ -70,4 +70,4 @@ Runner images change independently of action releases. Pin an explicit runner la
 | Scheduled or manual | Exact 17-label bounded compatibility matrix for native adapters. Scheduled runs never execute default `max`. |
 | Manual only | Seven-class default-max matrix with no inputs on fresh runners: `ubuntu-latest`, `ubuntu-24.04-arm`, `ubuntu-slim`, `windows-latest`, `windows-11-arm`, `macos-latest`, and `macos-15-intel`. The generated-dist job must pass first. Each job checks that an installed AzCopy is removed and the byte outputs agree. |
 
-See the [release gate](CONTRIBUTING.md#release-gate) for prerequisites.
+See the [release runbook](RELEASE.md) for prerequisites.

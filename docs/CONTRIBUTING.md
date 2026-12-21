@@ -44,21 +44,6 @@ pre-commit run --all-files --hook-stage pre-push
 - Include validation results and update docs for public behavior changes.
 - Follow the [PR validation standard](../AGENTS.md#pr-validation).
 
-## Release gate
+## Releasing
 
-A release is a separate maintainer action. Use evidence from the exact, signed
-commit the version tag will point to.
-
-1. Confirm the PR passed CI and Codex review, then confirm Test and Lint on the
-   signed squash commit on `main`.
-2. Open [Runner compatibility sweep](https://github.com/justinthelaw/maximize-github-runner-space/actions/workflows/compatibility.yml).
-   Select **Run workflow**, choose `main`, enter the full SHA in
-   `release_candidate`, and start the run. The job checks that GitHub
-   recognizes the candidate signature and the checkout matches it.
-3. Confirm the entire run passed: generated bundle, the 17 exact labels, and
-   all seven no-input default-max jobs. The run summary must show the matching
-   SHA under **Release candidate**. A green dispatch with an empty
-   `release_candidate` does not verify a signed candidate, and scheduled runs
-   omit default max.
-4. Add the exact SHA and successful workflow URL to the release notes. If the
-   candidate changes, run the checks again before publishing.
+Maintainers: use the [release runbook](RELEASE.md) to verify and publish a version.
