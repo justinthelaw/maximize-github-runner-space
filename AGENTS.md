@@ -51,6 +51,8 @@
 
 ## PR validation
 
+See the [shared maintainer playbook](https://github.com/justinthelaw/law-config/blob/main/docs/setup-ai.md#fix-and-release-a-change) for the full fix-and-release workflow. These gates apply here:
+
 - Iterate until required CI is green and Codex Code Review has completed on
   the exact PR head with no outstanding actionable findings. Recheck both
   after every pushed fix.
