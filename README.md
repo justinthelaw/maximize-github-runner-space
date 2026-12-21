@@ -12,7 +12,7 @@ before a large build. Platform and architecture are detected automatically.
 
 Start with `custom` on a new workflow. Opt in only to components you have measured as disposable.
 
-- Use release tags such as `v0.12.3` for a readable pin or a full commit SHA for an immutable pin.
+- Use a full commit SHA for an immutable pin. The examples pin the signed [v0.12.5 release][release].
 - Quote `remove-*` values: `custom` selects a component only when its input is exactly the string `"true"`.
 - Omitting `with:` selects the destructive default `max` profile.
 
@@ -31,7 +31,7 @@ jobs:
           persist-credentials: false
       - name: Free runner space
         id: cleanup
-        uses: justinthelaw/maximize-github-runner-space@v0.12.3
+        uses: justinthelaw/maximize-github-runner-space@1405e66dd76b2abd1af227ecae08ffcea76a934d # v0.12.5
         with:
           cleanup-profile: custom
           remove-codeql: "true"
@@ -44,7 +44,7 @@ jobs:
 Protect every required component and opt into swap separately.
 
 ```yaml
-- uses: justinthelaw/maximize-github-runner-space@v0.12.3
+- uses: justinthelaw/maximize-github-runner-space@1405e66dd76b2abd1af227ecae08ffcea76a934d # v0.12.5
   with:
     skip-components: java,browsers,docker-engine,docker-images
     # Optional: privileged Linux VM only; omit on macOS, Windows, or containers.
@@ -94,3 +94,5 @@ Use ephemeral, standard GitHub-hosted runners. See the [support matrix](docs/RUN
 - [Security policy](docs/SECURITY.md): vulnerability reporting and disclosure.
 - [Support](docs/SUPPORT.md): help and issue-routing guidance.
 - [License](LICENSE): project license terms.
+
+[release]: https://github.com/justinthelaw/maximize-github-runner-space/releases/tag/v0.12.5

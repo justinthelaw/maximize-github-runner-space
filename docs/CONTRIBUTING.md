@@ -1,6 +1,6 @@
 # Contributing
 
-See [AGENTS](../AGENTS.md) for the repository map and [configuration](CONFIGURATION.md) for action behavior.
+Use the [configuration reference](CONFIGURATION.md) for action behavior. Report suspected vulnerabilities privately using the [security policy](SECURITY.md).
 
 ## Prerequisites
 
@@ -14,18 +14,11 @@ pre-commit install --hook-type pre-commit --hook-type pre-push
 - Keep `@types/node` on the Node.js 22 line to check the minimum supported development runtime.
 - The published action uses Node.js 24. Review a runtime-floor change separately before allowing Dependabot to upgrade Node types across majors.
 
-## Safety rules
+## Cleanup changes
 
-- Keep destructive targets bounded by runner context, package metadata, or
-  pinned runner-image definitions; never infer broad paths or home identities.
-- Preserve filesystem-root, home, workspace, action, runtime, and unsafe-link
-  boundaries. Stop services before deleting live data.
-- Update deterministic tests and representative smoke coverage when cleanup
-  behavior changes. Test grouped-component and `max`/`skip-components`
-  interactions directly.
-- Keep `action.yml`, public documentation, support labels, compatibility
-  workflow coverage, and the runtime image-data registry aligned. Rebuild
-  `dist/` when source changes it.
+Start with the [destructive-change rules](../AGENTS.md#destructive-change-rules).
+Update the deterministic tests and a representative runner check for behavior
+changes. Rebuild `dist/` if the action bundle changes.
 
 ## Required validation
 
@@ -48,7 +41,16 @@ pre-commit run --all-files --hook-stage pre-push
 
 ## Release gate
 
-- Require green PR CI and completed automated review from Codex.
-- Manually dispatch the seven-class, no-input default-`max` matrix. Its `generated-dist` dependency verifies that the jobs use the committed bundle on fresh runners.
-- Run the 17-label bounded compatibility sweep. Scheduled runs never use default `max`.
-- Require numeric outputs and zero failed operations from every destructive smoke job.
+A release is a separate maintainer action. Use evidence from the exact, signed
+commit the version tag will point to.
+
+1. Confirm the PR passed CI and Codex review, then confirm Test and Lint on the
+   signed squash commit on `main`.
+2. Manually dispatch [Runner compatibility sweep](../.github/workflows/compatibility.yml)
+   on `main` with that full SHA as `release_candidate`. The job checks that
+   GitHub recognizes the candidate signature and the checkout matches it.
+3. Confirm the entire run passed: generated bundle, the 17 exact labels, and
+   all seven no-input default-max jobs. Scheduled sweeps cannot substitute
+   for dispatch because they omit default max.
+4. Add the exact SHA and successful workflow URL to the release notes. If the
+   candidate changes, run the checks again before publishing.

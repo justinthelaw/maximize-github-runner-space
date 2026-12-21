@@ -1,27 +1,16 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 
-function git(args, options = {}) {
-  const result = spawnSync("git", args, {
-    encoding: "utf8",
-    shell: false,
-    ...options,
-  });
+function git(args) {
+  const result = spawnSync("git", args, { encoding: "utf8", shell: false });
   if (result.error !== undefined) throw result.error;
-  return result;
+  if (result.status !== 0) {
+    throw new Error(`git ${args[0]} failed: ${result.stderr.trim()}`);
+  }
+  return result.stdout.trim();
 }
 
-if (!existsSync("dist/index.js")) {
-  throw new Error("dist/index.js was not generated");
-}
-
-const diff = git(["diff", "--exit-code", "--", "dist"], {
-  stdio: "inherit",
-});
-if (diff.status !== 0) {
-  throw new Error("committed dist files do not match a clean build");
-}
-
+const changed = git(["diff", "--name-status", "--", "dist"]);
 const untracked = git([
   "ls-files",
   "--others",
@@ -29,9 +18,17 @@ const untracked = git([
   "--",
   "dist",
 ]);
-if (untracked.status !== 0) {
-  throw new Error("unable to inspect generated dist files");
-}
-if (untracked.stdout.trim() !== "") {
-  throw new Error(`untracked dist files:\n${untracked.stdout.trim()}`);
+const differences = [
+  !existsSync("dist/index.js") ? "Missing generated dist/index.js" : "",
+  changed ? `Changed:\n${changed}` : "",
+  untracked ? `Untracked:\n${untracked}` : "",
+].filter(Boolean);
+
+if (differences.length !== 0) {
+  console.error("Committed dist files do not match a clean build.");
+  console.error(differences.join("\n"));
+  console.error(
+    "Run npm run build, then review and commit the resulting dist changes.",
+  );
+  process.exitCode = 1;
 }

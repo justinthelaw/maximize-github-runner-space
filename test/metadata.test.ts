@@ -365,12 +365,15 @@ function assertWorkflowTopology(
   ]);
   assert.deepEqual(stepNames(generatedDist, 6), [
     "Checkout",
-    "Use the minimum supported Node.js version",
+    "Verify signed release candidate",
+    "Use the canonical bundle build runtime",
     "Install locked dependencies",
     "Verify committed action bundle",
   ]);
   assert.deepEqual(stepNames(defaultMax, 6), [
     "Checkout",
+    "Assert default-max AzCopy fixture exists on Unix",
+    "Assert default-max AzCopy fixture exists on Windows",
     "Run no-input default max",
     "Verify default-max outputs on Unix",
     "Verify default-max outputs on Windows",
@@ -890,6 +893,31 @@ function assertDefaultMaxOutputContract(defaultMaxJob: string): void {
   assert.equal(directValue(cleanup, "uses", 8), "./");
   assert.deepEqual(directValues(cleanup, "with", 8), []);
 
+  const unixFixture = namedStep(
+    defaultMaxJob,
+    "Assert default-max AzCopy fixture exists on Unix",
+  );
+  const windowsFixture = namedStep(
+    defaultMaxJob,
+    "Assert default-max AzCopy fixture exists on Windows",
+  );
+  assert.equal(
+    directValue(unixFixture, "if", 8),
+    "matrix.platform != 'windows'",
+  );
+  assert.equal(
+    directValue(windowsFixture, "if", 8),
+    "matrix.platform == 'windows'",
+  );
+  assert.match(directValue(unixFixture, "run", 8), /command -v azcopy/);
+  assert.match(literalBlock(windowsFixture, "run", 8), /Get-Command azcopy/);
+  assert.ok(
+    defaultMaxJob.indexOf(unixFixture) < defaultMaxJob.indexOf(cleanup),
+  );
+  assert.ok(
+    defaultMaxJob.indexOf(windowsFixture) < defaultMaxJob.indexOf(cleanup),
+  );
+
   const verifyUnix = namedStep(
     defaultMaxJob,
     "Verify default-max outputs on Unix",
@@ -913,12 +941,17 @@ function assertDefaultMaxOutputContract(defaultMaxJob: string): void {
     literalBlock(verifyUnix, "run", 8),
     [
       "set -euo pipefail",
-      '[[ "$BEFORE" =~ ^[0-9]+$ ]]',
-      '[[ "$AFTER" =~ ^[0-9]+$ ]]',
-      '[[ "$RECLAIMED" =~ ^[0-9]+$ ]]',
+      "decimal='^(0|[1-9][0-9]{0,17})$'",
+      '[[ "$BEFORE" =~ $decimal && "$AFTER" =~ $decimal && "$RECLAIMED" =~ $decimal ]]',
+      "expected=$(( AFTER > BEFORE ? AFTER - BEFORE : 0 ))",
+      '[[ "$RECLAIMED" == "$expected" ]]',
       '[[ "$FAILED_OPERATIONS" == 0 ]]',
       '[[ "$PLATFORM" == "$EXPECTED_PLATFORM" ]]',
       '[[ "$ARCHITECTURE" == "$EXPECTED_ARCHITECTURE" ]]',
+      "if command -v azcopy >/dev/null || command -v azcopy10 >/dev/null; then",
+      '  echo "AzCopy was not removed"',
+      "  exit 1",
+      "fi",
     ].join("\n"),
   );
 
@@ -947,9 +980,15 @@ function assertDefaultMaxOutputContract(defaultMaxJob: string): void {
       "if ($env:BEFORE -notmatch '^\\d+$') { throw 'Invalid before output.' }",
       "if ($env:AFTER -notmatch '^\\d+$') { throw 'Invalid after output.' }",
       "if ($env:RECLAIMED -notmatch '^\\d+$') { throw 'Invalid reclaimed output.' }",
+      "$delta = [bigint]$env:AFTER - [bigint]$env:BEFORE",
+      "$expected = if ($delta -gt 0) { $delta } else { [bigint]0 }",
+      "if ([bigint]$env:RECLAIMED -ne $expected) { throw 'Inconsistent reclaimed output.' }",
       "if ($env:FAILED_OPERATIONS -ne '0') { throw 'A default-max operation failed.' }",
       "if ($env:PLATFORM -ne $env:EXPECTED_PLATFORM) { throw 'Platform mismatch.' }",
       "if ($env:ARCHITECTURE -ne $env:EXPECTED_ARCHITECTURE) { throw 'Architecture mismatch.' }",
+      "if (Get-Command azcopy, azcopy10 -ErrorAction SilentlyContinue) {",
+      "  throw 'AzCopy was not removed.'",
+      "}",
     ].join("\n"),
   );
 }
@@ -1457,6 +1496,19 @@ test("manual release validation uses fresh runners for all seven classes", async
     defaultMaxJob,
     /if: github\.event_name == 'workflow_dispatch'\n\s+needs: generated-dist/,
   );
+  const candidate = namedStep(
+    generatedDistJob,
+    "Verify signed release candidate",
+  );
+  assert.equal(
+    directValue(candidate, "if", 8),
+    "inputs.release_candidate != ''",
+  );
+  const provenance = literalBlock(candidate, "run", 8);
+  assert.ok(provenance.includes("refs/heads/main"));
+  assert.ok(provenance.includes("git rev-parse HEAD"));
+  assert.ok(provenance.includes(".commit.verification.verified"));
+  assert.ok(provenance.includes('[[ "$verified" == true ]]'));
   assertDefaultMaxOutputContract(defaultMaxJob);
 });
 
@@ -1726,7 +1778,7 @@ test("release workflow contracts reject path and ordering decoys", async () => {
   );
 });
 
-test("public docs describe the v0.12.3 safety and release contracts", async () => {
+test("public docs describe safety and signed release contracts", async () => {
   const [readme, configuration, migrations, runnerSupport, contributing] =
     await Promise.all([
       readFile("README.md", "utf8"),
@@ -1739,7 +1791,7 @@ test("public docs describe the v0.12.3 safety and release contracts", async () =
   assert.equal(
     [
       ...readme.matchAll(
-        /justinthelaw\/maximize-github-runner-space@v0\.12\.3/g,
+        /justinthelaw\/maximize-github-runner-space@1405e66dd76b2abd1af227ecae08ffcea76a934d # v0\.12\.5/g,
       ),
     ].length,
     2,
@@ -1748,7 +1800,7 @@ test("public docs describe the v0.12.3 safety and release contracts", async () =
     readme,
     /v0\.12\.2|until that tag is published|next readable release tag/,
   );
-  assert.match(readme, /release tags?[\s\S]*readable pin/i);
+  assert.match(readme, /signed \[v0\.12\.5 release\]/i);
   assert.match(readme, /full commit SHA[\s\S]*immutable pin/i);
   assert.match(configuration, /mount(?:ed)? filesystem[\s\S]*refus/i);
   assert.match(
@@ -1812,21 +1864,18 @@ test("public docs describe the v0.12.3 safety and release contracts", async () =
   assert.match(migrations, /Linux[\s\S]*macOS[\s\S]*Windows/);
   assert.match(runnerSupport, /seven-class[\s\S]*default-max/i);
   assert.match(runnerSupport, /17-label[\s\S]*bounded compatibility/i);
-  assert.match(
-    runnerSupport,
-    /generated-dist job must pass before the dispatch-only default-max jobs start/i,
-  );
+  assert.match(runnerSupport, /generated-dist job must pass first/i);
   assert.match(
     runnerSupport,
     /numeric output contracts and zero failed operations/i,
   );
   assert.match(
     contributing,
-    /PR CI[\s\S]*automated review[\s\S]*seven-class[\s\S]*17-label/i,
+    /PR passed CI and Codex review[\s\S]*signed squash commit[\s\S]*17 exact labels[\s\S]*seven no-input default-max/i,
   );
   assert.match(
     contributing,
-    /generated-dist[\s\S]*dependency[\s\S]*fresh runners/i,
+    /release_candidate[\s\S]*candidate signature[\s\S]*checkout matches[\s\S]*exact SHA and successful workflow URL/i,
   );
 });
 

@@ -58,7 +58,7 @@ The action does not authorize cleanup from workflow-overridable values such as `
 
 ## Image drift and CI coverage
 
-Runner images change independently of action releases. Pin an explicit runner label to reduce surprises, and use a full action commit SHA for an immutable action pin (`v0.12.3` is a readable release pin).
+Runner images change independently of action releases. Pin an explicit runner label to reduce surprises, and use a full action commit SHA for an immutable action pin (see the [quick start](../README.md#quick-start) for the signed release pin).
 
 - Track GitHub's [latest-image migration process](https://github.com/actions/runner-images#latest-migration-process), [support policy](https://github.com/actions/runner-images#support-policy), and [available images](https://github.com/actions/runner-images#available-images).
 - Treat absent components as normal image variation and re-measure reclaimed space after image changes.
@@ -68,6 +68,6 @@ Runner images change independently of action releases. Pin an explicit runner la
 | --- | --- |
 | PR | Deterministic quality checks, Ubuntu swap and skip coverage, and representative destructive smoke tests. Smoke jobs assert numeric output contracts and zero failed operations. Windows also verifies Visual Studio inventory and eligible standalone SDK registration without mutation. |
 | Scheduled or manual | Exact 17-label bounded compatibility matrix for native adapters. Scheduled runs never execute default `max`. |
-| Manual only | Seven-class default-max matrix with no inputs on fresh runners: `ubuntu-latest`, `ubuntu-24.04-arm`, `ubuntu-slim`, `windows-latest`, `windows-11-arm`, `macos-latest`, and `macos-15-intel`. The generated-dist job must pass before the dispatch-only default-max jobs start, so they exercise the committed bundle. |
+| Manual only | Seven-class default-max matrix with no inputs on fresh runners: `ubuntu-latest`, `ubuntu-24.04-arm`, `ubuntu-slim`, `windows-latest`, `windows-11-arm`, `macos-latest`, and `macos-15-intel`. The generated-dist job must pass first. Each job checks that an installed AzCopy is removed and the byte outputs agree. |
 
 See the [release gate](CONTRIBUTING.md#release-gate) for prerequisites.
